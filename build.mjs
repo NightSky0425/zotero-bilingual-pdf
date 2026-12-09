@@ -29,7 +29,7 @@ const repo =
     .replace(/^github:/, "")
     .replace(/^.*github\.com[/:]/, "")
     .replace(/\.git$/, "");
-if (repo && !repo.includes("NightSky0425")) {
+if (repo && !repo.startsWith("YOUR-")) {
   // Zotero 會定期讀這個網址檢查新版本（由 GitHub Actions 發布時一起上傳）
   manifest.applications.zotero.update_url = `https://github.com/${repo}/releases/latest/download/update.json`;
   manifest.homepage_url = `https://github.com/${repo}`;
@@ -51,7 +51,7 @@ execSync(`zip -qr "${xpi}" manifest.json bootstrap.js prefs.js content locale`, 
 fs.rmSync(stage, { recursive: true, force: true });
 
 // Zotero 自動更新用的 update.json
-if (repo && !repo.includes("NightSky0425")) {
+if (repo && !repo.startsWith("YOUR-")) {
   const update = {
     addons: {
       [manifest.applications.zotero.id]: {
