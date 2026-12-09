@@ -1,0 +1,15 @@
+#!/usr/bin/env node
+const fs = require("fs");
+const a = process.argv.slice(2);
+const get = (f) => { const i = a.indexOf(f); return i >= 0 ? a[i + 1] : undefined; };
+if (a[0] === "auth") { console.log(process.env.FAKE_CLAUDE_LOGOUT ? "Not logged in" : "Logged in as test@example.com (Claude Max)"); process.exit(process.env.FAKE_CLAUDE_LOGOUT ? 1 : 0); }
+let input = "";
+process.stdin.on("data", (d) => (input += d));
+process.stdin.on("end", () => {
+  const sysFile = get("--system-prompt-file");
+  const sys = sysFile ? fs.readFileSync(sysFile, "utf8") : "";
+  fs.appendFileSync("/tmp/claude-calls.log", JSON.stringify({ args: a.filter((x) => x !== sysFile), sysLen: sys.length, glossary: /Mandatory glossary/.test(sys), stdinLen: input.length, cwd: process.cwd() }) + "\n");
+  if (process.env.FAKE_CLAUDE_LOGOUT) { console.log(JSON.stringify({ type: "result", subtype: "success", is_error: true, result: "Not logged in · Please run /login" })); process.exit(1); }
+  const segs = JSON.parse(input.slice(input.indexOf("INPUT:\n") + 7)).segments;
+  console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: JSON.stringify({ t: segs.map((s) => "Claude譯：" + s.slice(0, 15)) }), session_id: "x", total_cost_usd: 0.01 }));
+});

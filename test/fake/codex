@@ -1,0 +1,13 @@
+#!/usr/bin/env node
+const fs = require("fs");
+const a = process.argv.slice(2);
+const get = (f) => { const i = a.indexOf(f); return i >= 0 ? a[i + 1] : undefined; };
+let input = "";
+process.stdin.on("data", (d) => (input += d));
+process.stdin.on("end", () => {
+  fs.appendFileSync("/tmp/codex-calls.log", JSON.stringify({ sub: a[0], model: get("--model"), sandbox: get("--sandbox"), dash: a[a.length - 1], cflags: a.filter((x, i) => a[i - 1] === "-c").filter(x => !x.startsWith("features.")), nFeatures: a.filter(x => x.startsWith("features.")).length, stdinLen: input.length, cwd: process.cwd() }) + "\n");
+  const segs = JSON.parse(input.slice(input.indexOf("INPUT:\n") + 7)).segments;
+  console.log(JSON.stringify({ type: "thread.started" }));
+  fs.writeFileSync(get("-o"), JSON.stringify({ t: segs.map((s) => "GPT譯：" + s.slice(0, 15)) }));
+  console.log(JSON.stringify({ type: "turn.completed" }));
+});

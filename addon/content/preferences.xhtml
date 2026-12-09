@@ -1,0 +1,217 @@
+<vbox id="zbp-prefs">
+  <groupbox>
+    <label><html:h2>翻譯服務</html:h2></label>
+    <description>選擇預設使用哪個 AI。右鍵選單裡三個都可以直接點。</description>
+    <radiogroup id="zbp-provider" preference="extensions.zotero-bilingual-pdf.provider">
+      <radio value="chatgpt" label="ChatGPT（Codex CLI 或 OpenAI API）"/>
+      <radio value="antigravity" label="Antigravity（agy CLI 或 Gemini API）"/>
+      <radio value="claude" label="Claude（Claude Code CLI，用 Claude 訂閱額度）"/>
+    </radiogroup>
+  </groupbox>
+
+  <groupbox id="zbp-auto">
+    <label><html:h2>自動翻譯</html:h2></label>
+    <checkbox native="true" label="新增 PDF 時自動翻譯（新增條目、拖入 PDF、「找到可用的 PDF」都算）" preference="extensions.zotero-bilingual-pdf.auto.enabled"/>
+    <hbox align="center">
+      <html:label style="min-width:9em">自動翻譯使用</html:label>
+      <menulist preference="extensions.zotero-bilingual-pdf.auto.provider" native="true">
+        <menupopup>
+          <menuitem value="" label="上面選的預設服務"/>
+          <menuitem value="chatgpt" label="ChatGPT"/>
+          <menuitem value="antigravity" label="Antigravity"/>
+          <menuitem value="claude" label="Claude"/>
+        </menupopup>
+      </menulist>
+    </hbox>
+    <hbox align="center">
+      <html:label for="zbp-auto-max" style="min-width:9em">一次最多</html:label>
+      <html:input id="zbp-auto-max" type="number" min="1" max="50" style="width:5em" preference="extensions.zotero-bilingual-pdf.auto.maxBatch"/>
+      <html:label>篇（一次新增超過這個數量就不自動翻譯，避免匯入或同步時用光額度）</html:label>
+    </hbox>
+    <checkbox native="true" label="自動翻譯完成後打開 PDF" preference="extensions.zotero-bilingual-pdf.auto.openAfter"/>
+  </groupbox>
+
+  <groupbox id="zbp-openai">
+    <label><html:h2>ChatGPT 設定</html:h2></label>
+    <hbox align="center">
+      <html:label style="min-width:9em">呼叫方式</html:label>
+      <menulist id="zbp-oa-mode" preference="extensions.zotero-bilingual-pdf.openai.mode" native="true">
+        <menupopup>
+          <menuitem value="cli" label="Codex CLI（用 ChatGPT 訂閱額度，不需 API Key）"/>
+          <menuitem value="api" label="OpenAI API（需 API Key，另外計費）"/>
+        </menupopup>
+      </menulist>
+    </hbox>
+
+    <vbox id="zbp-oa-cli">
+      <hbox align="center">
+        <html:label for="zbp-codex-path" style="min-width:9em">codex 路徑</html:label>
+        <html:input id="zbp-codex-path" type="text" style="flex:1" placeholder="空白 = 自動尋找（npm / Homebrew 安裝位置）" preference="extensions.zotero-bilingual-pdf.openai.codexPath"/>
+      </hbox>
+      <hbox align="center">
+        <html:label for="zbp-codex-model" style="min-width:9em">模型（slug）</html:label>
+        <html:input id="zbp-codex-model" type="text" style="flex:1" placeholder="空白 = Codex 預設模型" preference="extensions.zotero-bilingual-pdf.openai.cliModel"/>
+        <button id="zbp-btn-codex-models" label="列出我能用的模型"/>
+      </hbox>
+      <hbox align="center">
+        <html:label style="min-width:9em">思考程度</html:label>
+        <menulist preference="extensions.zotero-bilingual-pdf.openai.effort" native="true">
+          <menupopup>
+            <menuitem value="low" label="low（翻譯建議，最快、最省額度）"/>
+            <menuitem value="medium" label="medium"/>
+            <menuitem value="high" label="high"/>
+          </menupopup>
+        </menulist>
+      </hbox>
+      <html:pre id="zbp-codex-models" style="max-height:12em;overflow:auto;white-space:pre-wrap;font-size:90%"></html:pre>
+      <description>需先安裝 Codex CLI（npm i -g @openai/codex），並在終端機執行 codex login，選「Sign in with ChatGPT」。</description>
+    </vbox>
+
+    <vbox id="zbp-oa-api">
+      <hbox align="center">
+        <html:label for="zbp-openai-key" style="min-width:9em">API Key</html:label>
+        <html:input id="zbp-openai-key" type="password" style="flex:1" placeholder="sk-..." preference="extensions.zotero-bilingual-pdf.openai.apiKey"/>
+      </hbox>
+      <hbox align="center">
+        <html:label for="zbp-openai-model" style="min-width:9em">模型</html:label>
+        <html:input id="zbp-openai-model" type="text" style="flex:1" preference="extensions.zotero-bilingual-pdf.openai.model"/>
+      </hbox>
+      <hbox align="center">
+        <html:label for="zbp-openai-base" style="min-width:9em">API 網址</html:label>
+        <html:input id="zbp-openai-base" type="text" style="flex:1" preference="extensions.zotero-bilingual-pdf.openai.baseURL"/>
+      </hbox>
+      <description>API Key 在 platform.openai.com → API keys 取得；與 ChatGPT 訂閱分開計費。</description>
+    </vbox>
+  </groupbox>
+
+  <groupbox id="zbp-antigravity">
+    <label><html:h2>Antigravity 設定</html:h2></label>
+    <hbox align="center">
+      <html:label style="min-width:9em">呼叫方式</html:label>
+      <menulist id="zbp-ag-mode" preference="extensions.zotero-bilingual-pdf.antigravity.mode" native="true">
+        <menupopup>
+          <menuitem value="cli" label="Antigravity CLI（agy，用 Gemini 訂閱額度，不需 API Key）"/>
+          <menuitem value="model" label="Gemini API 直接翻譯（需 API Key）"/>
+          <menuitem value="agent" label="Gemini API 上的 Antigravity 代理（需 API Key，較慢）"/>
+        </menupopup>
+      </menulist>
+    </hbox>
+
+    <vbox id="zbp-ag-cli">
+      <hbox align="center">
+        <html:label for="zbp-agy-path" style="min-width:9em">agy 路徑</html:label>
+        <html:input id="zbp-agy-path" type="text" style="flex:1" placeholder="空白 = 自動尋找（~/.local/bin/agy 或 %LOCALAPPDATA%\agy\bin）" preference="extensions.zotero-bilingual-pdf.antigravity.agyPath"/>
+      </hbox>
+      <hbox align="center">
+        <html:label for="zbp-agy-model" style="min-width:9em">模型（slug）</html:label>
+        <html:input id="zbp-agy-model" type="text" style="flex:1" placeholder="空白 = 帳號預設；例如按右邊按鈕查到的 Neon / Hydrogen slug" preference="extensions.zotero-bilingual-pdf.antigravity.cliModel"/>
+        <button id="zbp-btn-agy-models" label="列出我能用的模型"/>
+      </hbox>
+      <hbox align="center">
+        <html:label style="min-width:9em">思考程度</html:label>
+        <menulist preference="extensions.zotero-bilingual-pdf.antigravity.effort" native="true">
+          <menupopup>
+            <menuitem value="low" label="low（翻譯建議，最快、最省額度）"/>
+            <menuitem value="medium" label="medium"/>
+            <menuitem value="high" label="high"/>
+          </menupopup>
+        </menulist>
+      </hbox>
+      <html:pre id="zbp-agy-models" style="max-height:12em;overflow:auto;white-space:pre-wrap;font-size:90%"></html:pre>
+      <description>需先安裝 Antigravity CLI，並在終端機執行一次 agy 用 Google 帳號登入。</description>
+    </vbox>
+
+    <hbox align="center" id="zbp-ag-key-row">
+      <html:label for="zbp-ag-key" style="min-width:9em">Gemini API Key</html:label>
+      <html:input id="zbp-ag-key" type="password" style="flex:1" placeholder="AIza..." preference="extensions.zotero-bilingual-pdf.antigravity.apiKey"/>
+    </hbox>
+    <hbox align="center" id="zbp-ag-model-row">
+      <html:label for="zbp-ag-model" style="min-width:9em">API 模型</html:label>
+      <html:input id="zbp-ag-model" type="text" style="flex:1" preference="extensions.zotero-bilingual-pdf.antigravity.model"/>
+    </hbox>
+    <hbox align="center" id="zbp-ag-agent-row">
+      <html:label for="zbp-ag-agent" style="min-width:9em">代理名稱</html:label>
+      <html:input id="zbp-ag-agent" type="text" style="flex:1" preference="extensions.zotero-bilingual-pdf.antigravity.agent"/>
+    </hbox>
+    <description id="zbp-ag-api-note">API Key 在 aistudio.google.com → Get API key 取得。注意：API 額度與 Gemini 訂閱是分開計算的。</description>
+  </groupbox>
+
+  <groupbox id="zbp-claude">
+    <label><html:h2>Claude 設定</html:h2></label>
+    <description>透過 Claude Code CLI（claude）翻譯，用你的 Claude 訂閱額度（Pro / Max），不需 API Key。</description>
+    <hbox align="center">
+      <html:label for="zbp-claude-path" style="min-width:9em">claude 路徑</html:label>
+      <html:input id="zbp-claude-path" type="text" style="flex:1" placeholder="空白 = 自動尋找（~/.local/bin/claude、Homebrew、npm 安裝位置）" preference="extensions.zotero-bilingual-pdf.claude.claudePath"/>
+    </hbox>
+    <hbox align="center">
+      <html:label for="zbp-claude-model" style="min-width:9em">模型</html:label>
+      <html:input id="zbp-claude-model" type="text" style="flex:1" placeholder="空白 = 帳號預設；可填 sonnet（建議）、opus、haiku 或完整模型名稱" preference="extensions.zotero-bilingual-pdf.claude.cliModel"/>
+    </hbox>
+    <hbox align="center">
+      <html:label style="min-width:9em">思考程度</html:label>
+      <menulist preference="extensions.zotero-bilingual-pdf.claude.effort" native="true">
+        <menupopup>
+          <menuitem value="low" label="low（翻譯建議，最快、最省額度）"/>
+          <menuitem value="medium" label="medium"/>
+          <menuitem value="high" label="high"/>
+          <menuitem value="xhigh" label="xhigh"/>
+          <menuitem value="max" label="max"/>
+        </menupopup>
+      </menulist>
+    </hbox>
+    <hbox align="center">
+      <button id="zbp-btn-claude-status" label="檢查登入狀態"/>
+    </hbox>
+    <html:pre id="zbp-claude-status" style="max-height:12em;overflow:auto;white-space:pre-wrap;font-size:90%"></html:pre>
+    <description>需先安裝 Claude Code，並在終端機執行一次 claude、輸入 /login 用 Claude 帳號登入。</description>
+  </groupbox>
+
+  <groupbox>
+    <label><html:h2>輸出</html:h2></label>
+    <hbox align="center">
+      <html:label for="zbp-lang" style="min-width:9em">翻譯成</html:label>
+      <html:input id="zbp-lang" type="text" style="flex:1" preference="extensions.zotero-bilingual-pdf.targetLang"/>
+    </hbox>
+    <hbox align="center">
+      <html:label style="min-width:9em">版面</html:label>
+      <menulist preference="extensions.zotero-bilingual-pdf.layout" native="true">
+        <menupopup>
+          <menuitem value="side" label="左原文、右譯文（同一頁並排）"/>
+          <menuitem value="alternate" label="原文頁、譯文頁交錯"/>
+          <menuitem value="mono" label="只有譯文"/>
+        </menupopup>
+      </menulist>
+    </hbox>
+    <hbox align="center">
+      <html:label for="zbp-range" style="min-width:9em">頁碼範圍</html:label>
+      <html:input id="zbp-range" type="text" style="width:8em" placeholder="例如 1-5（空白=全部）" preference="extensions.zotero-bilingual-pdf.pageRange"/>
+    </hbox>
+    <hbox align="center">
+      <html:label for="zbp-font" style="min-width:9em">中文字型</html:label>
+      <html:input id="zbp-font" type="text" style="flex:1" placeholder="空白 = 自動（微軟正黑體 / 蘋方 / 文泉驛）" preference="extensions.zotero-bilingual-pdf.fontPath"/>
+      <button id="zbp-btn-font" label="選擇…"/>
+    </hbox>
+    <checkbox native="true" label="不翻譯參考文獻（References 之後）" preference="extensions.zotero-bilingual-pdf.skipReferences"/>
+    <checkbox native="true" label="也翻譯表格與圖裡的文字（逐格翻譯，空間小時字會很小）" preference="extensions.zotero-bilingual-pdf.translateGrid"/>
+    <checkbox native="true" label="完成後自動開啟" preference="extensions.zotero-bilingual-pdf.openAfter"/>
+    <hbox align="center">
+      <html:label for="zbp-conc" style="min-width:9em">同時送出批次數</html:label>
+      <html:input id="zbp-conc" type="number" min="1" max="8" style="width:5em" preference="extensions.zotero-bilingual-pdf.concurrency"/>
+    </hbox>
+    <html:label for="zbp-glossary">術語表（每行一組「英文 = 譯名」，整篇都會照這個翻，例如 bug = 錯誤）</html:label>
+    <html:textarea id="zbp-glossary" rows="5" style="width:100%" placeholder="bug = 錯誤&#10;scheduler = 排程器&#10;load balancing = 負載平衡" preference="extensions.zotero-bilingual-pdf.glossary"/>
+    <checkbox native="true" label="自動統一術語（翻譯前先整理全文常出現的專有名詞，讓每一頁用同一個譯名；會多呼叫 AI 一次）" preference="extensions.zotero-bilingual-pdf.autoGlossary"/>
+    <description>上面術語表填的譯名優先；自動整理只補你沒填到的詞。</description>
+    <html:label for="zbp-extra">額外翻譯指示（例如：語氣更口語、保留專有名詞原文）</html:label>
+    <html:textarea id="zbp-extra" rows="3" style="width:100%" preference="extensions.zotero-bilingual-pdf.extraPrompt"/>
+  </groupbox>
+
+  <groupbox>
+    <hbox align="center">
+      <button id="zbp-btn-test-chatgpt" label="測試 ChatGPT"/>
+      <button id="zbp-btn-test-antigravity" label="測試 Antigravity"/>
+      <button id="zbp-btn-test-claude" label="測試 Claude"/>
+    </hbox>
+    <description id="zbp-test-result" style="white-space:pre-wrap"/>
+  </groupbox>
+</vbox>

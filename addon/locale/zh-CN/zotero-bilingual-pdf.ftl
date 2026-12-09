@@ -1,0 +1,10 @@
+zbp-menu =
+    .label = 双语 PDF 翻译
+zbp-menu-chatgpt =
+    .label = 用 ChatGPT 翻译（双语对照）
+zbp-menu-antigravity =
+    .label = 用 Antigravity 翻译（双语对照）
+zbp-menu-claude =
+    .label = 用 Claude 翻译（双语对照）
+zbp-menu-settings =
+    .label = 双语 PDF 翻译设置…

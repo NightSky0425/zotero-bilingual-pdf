@@ -1,0 +1,287 @@
+// 把譯文放回原本的位置，並產生「左原文、右譯文」的雙語 PDF。
+import {
+  PDFDocument, rgb, degrees, StandardFonts,
+  pushGraphicsState, popGraphicsState, setLineWidth, setStrokingColor, setTextRenderingMode, TextRenderingMode,
+} from "pdf-lib";
+import { fontkit } from "./font.js";
+import { hideTextInPage } from "./contentStream.js";
+
+const CJK = /[⺀-鿿豈-﫿＀-￯　-〿]/;
+const NO_LINE_START = /^[，。、；：！？）」』】》,.;:!?)\]}%]/;
+
+/**
+ * @param {Uint8Array} originalBytes
+ * @param {Array} pages    extractLayout 的結果（blocks 內含 translation）
+ * @param {Uint8Array} fontBytes  已處理過的單一字型
+ * @param {object} opts { layout: 'side'|'alternate'|'mono', textColor:[r,g,b] }
+ * @returns {Promise<Uint8Array>}
+ */
+export async function composeTranslatedPdf(originalBytes, pages, fontBytes, opts = {}) {
+  const doc = await PDFDocument.load(originalBytes, { ignoreEncryption: true, updateMetadata: false });
+  doc.registerFontkit(fontkit);
+  const isCFF = fontBytes[0] === 0x4f && fontBytes[1] === 0x54 && fontBytes[2] === 0x54 && fontBytes[3] === 0x4f; // "OTTO"
+  const font = await doc.embedFont(fontBytes, { subset: !(opts.fullFont || isCFF) });
+  const charset = new Set(font.getCharacterSet());
+  // 中文字型裡沒有的符號（† ‡ § ∗ 希臘字母…）改用 PDF 內建字型畫
+  const helv = await doc.embedFont(StandardFonts.Helvetica);
+  const helvOK = new Map();
+  const canHelv = (ch) => {
+    let ok = helvOK.get(ch);
+    if (ok === undefined) { try { helv.encodeText(ch); ok = true; } catch (e) { ok = false; } helvOK.set(ch, ok); }
+    return ok;
+  };
+  const SUBST = { "\u2217": "*", "\u2212": "-", "\u2010": "-", "\u2011": "-", "\ufb01": "fi", "\ufb02": "fl", "\ufb00": "ff", "\ufb03": "ffi", "\u00a0": " ", "\u2009": " ", "\u200b": "" };
+  const fonts = {
+    pick(ch) {
+      if (ch === " " || charset.has(ch.codePointAt(0))) return font;
+      if (canHelv(ch)) return helv;
+      return null;
+    },
+    normalize(str) {
+      let out = "";
+      for (const ch0 of str) {
+        const ch = SUBST[ch0] !== undefined ? SUBST[ch0] : ch0;
+        for (const c of ch) out += fonts.pick(c) ? c : "?";
+      }
+      return out;
+    },
+  };
+  const widthCache = new Map();
+  const charW = (ch) => {
+    let w = widthCache.get(ch);
+    if (w === undefined) {
+      const f = fonts.pick(ch) || font;
+      try { w = f.widthOfTextAtSize(ch, 1); } catch (e) { w = 0.5; }
+      widthCache.set(ch, w);
+    }
+    return w;
+  };
+  const color = opts.textColor ? rgb(...opts.textColor) : rgb(0.08, 0.08, 0.08);
+
+  const docPages = doc.getPages();
+  const stats = { hidden: 0, fallbackPages: 0 };
+
+  for (const pg of pages) {
+    const page = docPages[pg.index];
+    if (!page) continue;
+    const blocks = pg.blocks.filter((b) => b.translation && b.translation.trim());
+    if (!blocks.length) continue;
+    const rects = blocks.map((b) => ({ x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, grid: !!b.grid }));
+    let res = { hidden: 0, perRect: rects.map(() => ({ count: 0 })) };
+    const keep = pg.blocks.filter((b) => !(b.translation && b.translation.trim()) && b.text && b.text.trim())
+      .map((b) => ({ x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 }));
+    try { res = hideTextInPage(doc, page, rects, keep); } catch (e) { /* 解析失敗 → 全部改用白底覆蓋 */ }
+    stats.hidden += res.hidden;
+    if (res.hidden === 0) stats.fallbackPages++;
+    blocks.forEach((b, k) => {
+      const pr = res.perRect[k] || { count: 0 };
+      if (!pr.count || pr.spill) {
+        // 這一塊的原文藏不起來（例如出版社蓋上去的頁首、掃描檔）→ 用白底蓋住再寫譯文
+        page.drawRectangle({ x: b.x0 - 1, y: b.y0 - 1, width: b.x1 - b.x0 + 2, height: b.y1 - b.y0 + 2, color: rgb(1, 1, 1) });
+      }
+      // 沿用原文顏色（例如藍色標題）；接近黑色就用預設深灰
+      let c = color;
+      if (pr.color && Math.max(...pr.color) - Math.min(...pr.color) > 0.12) c = rgb(...pr.color);
+      // 同一列右邊（或左邊）還有別的文字（例如作者名字一個接一個）：延伸時不能蓋過去
+      let colX0 = b.colX0, colX1 = b.colX1;
+      for (const o of pg.blocks) {
+        if (o === b) continue;
+        const ov = Math.min(o.y1, b.y1) - Math.max(o.y0, b.y0);
+        if (ov < 0.5 * Math.min(o.y1 - o.y0, b.y1 - b.y0)) continue;
+        if (o.x0 >= b.x1 - 1 && colX1 != null) colX1 = Math.min(colX1, o.x0 - 3);
+        if (o.x1 <= b.x0 + 1 && colX0 != null) colX0 = Math.max(colX0, o.x1 + 3);
+      }
+      drawBlock(page, { ...b, colX0, colX1 }, b.translation.trim(), fonts, charW, c);
+    });
+  }
+
+  const translatedBytes = await doc.save({ useObjectStreams: false });
+  if (opts.layout === "mono") return translatedBytes;
+
+  // 組雙語版
+  const out = await PDFDocument.create();
+  const orig = await PDFDocument.load(originalBytes, { ignoreEncryption: true });
+  const trans = await PDFDocument.load(translatedBytes);
+  const op = orig.getPages();
+  const tp = trans.getPages();
+  const box = (p) => {
+    const c = p.getCropBox();
+    return { left: c.x, bottom: c.y, right: c.x + c.width, top: c.y + c.height };
+  };
+  const eo = await out.embedPages(op, op.map(box));
+  const et = await out.embedPages(tp, tp.map(box));
+  for (let i = 0; i < op.length; i++) {
+    const w = eo[i].width, h = eo[i].height;
+    if (opts.layout === "alternate") {
+      out.addPage([w, h]).drawPage(eo[i], { x: 0, y: 0 });
+      out.addPage([w, h]).drawPage(et[i], { x: 0, y: 0 });
+    } else {
+      const p = out.addPage([w * 2, h]);
+      p.drawPage(eo[i], { x: 0, y: 0 });
+      p.drawPage(et[i], { x: w, y: 0 });
+    }
+  }
+  out.setTitle((orig.getTitle() || "Translated") + " (bilingual)");
+  out.setProducer("Zotero Bilingual PDF Translator");
+  const bytes = await out.save();
+  bytes.stats = stats;
+  return bytes;
+}
+
+// ---------- 譯文中的 <b>/<i> 標記 → 帶樣式的片段 ----------
+export function parseRuns(text, baseB, baseI) {
+  const runs = [];
+  let b = 0, i = 0, last = 0, m;
+  let sc = "";
+  const re = /<\s*(\/?)\s*(b|i|strong|em|sup|sub)\s*>/gi;
+  const push = (t) => {
+    t = t.replace(/<[^>]{0,20}>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/[‹›]/g, (c) => (c === "‹" ? "<" : ">"));
+    if (t) runs.push({ t, b: baseB || b > 0, i: baseI || i > 0, s: sc });
+  };
+  while ((m = re.exec(text))) {
+    push(text.slice(last, m.index));
+    const close = m[1] === "/";
+    const tag = m[2].toLowerCase();
+    if (tag === "b" || tag === "strong") b = Math.max(0, b + (close ? -1 : 1));
+    else if (tag === "sup" || tag === "sub") sc = close ? "" : tag;
+    else i = Math.max(0, i + (close ? -1 : 1));
+    last = re.lastIndex;
+  }
+  push(text.slice(last));
+  return runs;
+}
+
+// 斷行單位：中日韓文字逐字可斷，英文單字不拆開；每個單位帶著粗體/斜體
+function tokenizeRuns(runs) {
+  const units = [];
+  const re = /[A-Za-z0-9À-ɏͰ-Ͽ_\-./%+=×·()[\]{}<>@#&*'"~^]+|\s+|./gsu;
+  for (const r of runs) {
+    let m;
+    re.lastIndex = 0;
+    while ((m = re.exec(r.t))) units.push({ u: m[0], b: r.b, i: r.i, s: r.s || "" });
+  }
+  return units;
+}
+
+function wrapUnits(units, maxW, size, charW) {
+  const lines = [];
+  let cur = [], curW = 0;
+  const uw = (u) => { let w = 0; for (const ch of u.u) w += charW(ch); return w * size * (u.b ? 1.02 : 1) * (u.s ? 0.7 : 1); };
+  const hasText = () => cur.some((x) => x.u.trim());
+  const flush = () => {
+    while (cur.length && !cur[cur.length - 1].u.trim()) cur.pop();
+    lines.push(cur); cur = []; curW = 0;
+  };
+  for (const u of units) {
+    if (/^\s+$/.test(u.u)) {
+      if (hasText()) { cur.push({ ...u, u: " " }); curW += charW(" ") * size; }
+      continue;
+    }
+    const w = uw(u);
+    if (curW + w <= maxW || !hasText() || NO_LINE_START.test(u.u)) {
+      if (w > maxW && !hasText() && u.u.length > 1) {
+        for (const ch of u.u) {
+          const cw = uw({ ...u, u: ch });
+          if (curW + cw > maxW && hasText()) flush();
+          cur.push({ ...u, u: ch }); curW += cw;
+        }
+        continue;
+      }
+      cur.push(u); curW += w;
+    } else {
+      flush();
+      cur.push(u); curW = w;
+    }
+  }
+  if (hasText()) flush();
+  return lines.map((ln) => ({ units: ln, width: ln.reduce((t, u) => t + uw(u), 0) }));
+}
+
+function drawBlock(page, b, text, fonts, charW, color) {
+  let width = Math.max(10, b.x1 - b.x0);
+  let bx0 = b.x0;
+  // 單行的短句（清單項目、標題、符號定義）右邊通常是空的：先往欄位右緣延伸，放不下才縮小字
+  if (b.lineCount === 1 && !b.grid && b.colX1 > b.x1) {
+    if (b.align === "center") {
+      const cx = (b.x0 + b.x1) / 2;
+      const half = Math.min(cx - (b.colX0 ?? b.x0), b.colX1 - cx);
+      if (half * 2 > width) { width = half * 2; bx0 = cx - half; }
+    } else {
+      width = b.colX1 - b.x0;
+    }
+  }
+  const height = Math.max(b.size, b.y1 - b.y0);
+  const runs = parseRuns(text, !!b.bold, !!b.italic);
+  const units = tokenizeRuns(runs.map((r) => ({ ...r, t: fonts.normalize(r.t) })));
+  const isCJK = CJK.test(text);
+  const leadFactor = isCJK ? 1.32 : 1.2;
+  let size = Math.min(b.size, 40);
+  let lines = wrapUnits(units, width, size, charW);
+  const minSize = Math.max(3.5, b.size * 0.5);
+  // 放不下時先把行距縮緊（最緊 1.12 倍），還是放不下才縮小字
+  const minLead = isCJK ? 1.12 : 1.08;
+  while (size > minSize && lines.length * size * minLead > height + size * 0.35) {
+    size *= 0.95;
+    lines = wrapUnits(units, width, size, charW);
+  }
+  // 最後一行只剩 1～2 個字（例如標題斷成「…確定性測 / 試」）：字稍微縮小一點（最多 12%），把它拉回上一行
+  if (isCJK && lines.length >= 2 && lines[lines.length - 1].units.length <= 2) {
+    for (let s = size * 0.97; s >= size * 0.88; s *= 0.97) {
+      const l2 = wrapUnits(units, width, s, charW);
+      if (l2.length < lines.length) { size = s; lines = l2; break; }
+    }
+  }
+  const lead = Math.min(size * leadFactor, Math.max(size * minLead, (height + size * 0.35) / lines.length));
+  let y = b.y1 - size * 0.9;
+  for (const ln of lines) {
+    let x = b.align === "center" ? bx0 + (width - ln.width) / 2 : bx0;
+    // 把同樣式、同字型的連續字合成一段再畫（上標往上、下標往下、字縮小）
+    let seg = "", segB = false, segI = false, segS = "", segFont = null;
+    const flush = () => {
+      if (!seg) return;
+      const sz = segS ? size * 0.7 : size;
+      const dy = segS === "sup" ? size * 0.35 : segS === "sub" ? -size * 0.15 : 0;
+      drawStyled(page, seg, x, y + dy, sz, segFont, color, segB, segI);
+      let w = 0; for (const ch of seg) w += charW(ch);
+      x += w * sz * (segB ? 1.02 : 1);
+      seg = "";
+    };
+    for (const u of ln.units) {
+      for (const ch of u.u) {
+        const f = fonts.pick(ch);
+        if (seg && (f !== segFont || u.b !== segB || u.i !== segI || u.s !== segS)) flush();
+        if (!seg) { segFont = f; segB = u.b; segI = u.i; segS = u.s; }
+        seg += ch;
+      }
+    }
+    flush();
+    y -= lead;
+  }
+}
+
+// 粗體：填色＋描邊（加粗筆畫）；斜體：文字往右傾斜 12°
+function drawStyled(page, text, x, y, size, font, color, bold, italic) {
+  if (!text.trim()) return;
+  const opts = { x, y, size, font, color };
+  if (italic) opts.ySkew = degrees(12);
+  if (bold) {
+    // 中文標點（。、，）加描邊會被「塗滿」，句號看起來像圓點 • → 標點照一般字畫
+    const parts = text.split(/([。，、；：？！「」『』（）《》〈〉．・])/).filter(Boolean);
+    let cx = x;
+    for (const part of parts) {
+      const o = { ...opts, x: cx };
+      if (/^[。，、；：？！「」『』（）《》〈〉．・]$/.test(part)) {
+        page.drawText(part, o);
+      } else {
+        page.pushOperators(pushGraphicsState(), setLineWidth(size * 0.035), setStrokingColor(color), setTextRenderingMode(TextRenderingMode.FillAndOutline));
+        page.drawText(part, o);
+        page.pushOperators(popGraphicsState());
+      }
+      let w;
+      try { w = font.widthOfTextAtSize(part, size); } catch (e) { w = part.length * size; }
+      cx += w * 1.02;
+    }
+  } else {
+    page.drawText(text, opts);
+  }
+}

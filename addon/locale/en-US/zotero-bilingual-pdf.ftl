@@ -1,0 +1,10 @@
+zbp-menu =
+    .label = Bilingual PDF Translation
+zbp-menu-chatgpt =
+    .label = Translate with ChatGPT (side by side)
+zbp-menu-antigravity =
+    .label = Translate with Antigravity (side by side)
+zbp-menu-claude =
+    .label = Translate with Claude (bilingual)
+zbp-menu-settings =
+    .label = Bilingual PDF Settings…

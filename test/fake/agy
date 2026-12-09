@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+const a = process.argv.slice(2);
+if (a[0] === "models") { console.log("gemini-4-neon      Gemini 4 Neon (default)\ngemini-4-hydrogen  Gemini 4 Hydrogen"); process.exit(0); }
+const get = (f) => { const i = a.indexOf(f); return i >= 0 ? a[i + 1] : undefined; };
+const p = get("-p");
+const fs = require("fs"); fs.appendFileSync("/tmp/agy-calls.log", JSON.stringify({ model: get("--model"), effort: get("--effort"), mode: get("--mode"), fmt: get("--output-format"), schema: !!get("--json-schema"), cwd: process.cwd(), promptLen: p.length }) + "\n");
+const segs = JSON.parse(p.slice(p.indexOf("INPUT:\n") + 7)).segments;
+console.error("[agy] starting language server...");
+setTimeout(() => console.log(JSON.stringify({ conversation_id: "c1", status: "SUCCESS", response: "ok", structured_output: { t: segs.map(s => "譯：" + s.slice(0, 20)) }, usage: { total_tokens: 1 } })), 200);

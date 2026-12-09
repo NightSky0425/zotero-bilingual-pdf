@@ -1,0 +1,16 @@
+# 套件與打包產物（都可以重新產生）
+node_modules/
+dist/
+addon/content/zbp.js
+
+# 測試輸出
+test/out*.pdf
+test/zotero-out.pdf
+test/*.png
+test/tex/*.aux
+test/tex/*.log
+test/tex/out.pdf
+
+# 系統檔
+.DS_Store
+Thumbs.db

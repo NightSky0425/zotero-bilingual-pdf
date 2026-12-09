@@ -1,0 +1,46 @@
+# 發布新版本：在 GitHub 建立一個 Release（標籤寫成 v1.9.4 這種格式），
+# 這個流程就會自動打包外掛，把 .xpi 和 update.json 附加到那個 Release 上。
+name: Release
+
+on:
+  release:
+    types: [published]
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: 檢查標籤與 manifest 版本是否一致
+        run: |
+          VERSION=$(node -p "require('./addon/manifest.json').version")
+          if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
+            echo "::error::標籤是 ${GITHUB_REF_NAME}，但 addon/manifest.json 的版本是 ${VERSION}。請把兩者改成一樣（標籤要寫 v${VERSION}）。"
+            exit 1
+          fi
+
+      - name: 打包外掛
+        run: node build.mjs
+
+      - name: 上傳到 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" dist/*.xpi dist/update.json --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" dist/*.xpi dist/update.json --title "${GITHUB_REF_NAME}" --generate-notes
+          fi

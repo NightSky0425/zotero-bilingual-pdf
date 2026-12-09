@@ -1,0 +1,19 @@
+{
+  "manifest_version": 2,
+  "name": "雙語 PDF 翻譯 (Bilingual PDF Translator)",
+  "version": "1.9.3",
+  "description": "用 ChatGPT、Claude 或 Antigravity 把論文 PDF 翻譯成保留原版面的左右對照雙語 PDF",
+  "author": "YING",
+  "icons": {
+    "48": "content/icon.svg",
+    "96": "content/icon.svg"
+  },
+  "applications": {
+    "zotero": {
+      "id": "bilingual-pdf@zotero-plugin.local",
+      "update_url": "https://github.com/NightSky0425/zotero-bilingual-pdf/releases/latest/download/update.json",
+      "strict_min_version": "6.999",
+      "strict_max_version": "11.*"
+    }
+  }
+}
