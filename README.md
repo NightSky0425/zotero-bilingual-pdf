@@ -32,6 +32,7 @@
 1. 安裝：`npm i -g @openai/codex`（macOS 也可以 `brew install --cask codex`）
 2. 終端機執行 `codex login`，選「Sign in with ChatGPT」
 3. 外掛設定 → ChatGPT →「列出我能用的模型」，把想用的名稱填進「模型」欄（空白＝你的預設模型）
+4. 模型建議 `luna`，思考程度 `low`（翻譯不需要深度推理，調高只會變慢、更耗額度）
 
 ### Claude：Claude Code CLI
 1. 安裝
@@ -47,6 +48,7 @@
    - Windows（PowerShell）：`irm https://antigravity.google/cli/install.ps1 | iex`
 2. 終端機執行一次 `agy`，用 Google 帳號登入
 3. 外掛設定 → Antigravity →「列出我能用的模型」
+4. 模型建議 `hydrogen`，思考程度 `low`（翻譯不需要深度推理，調高只會變慢、更耗額度）
 
 ### 用 API Key
 - OpenAI：platform.openai.com → API keys
